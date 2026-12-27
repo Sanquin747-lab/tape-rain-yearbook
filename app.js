@@ -1,7 +1,6 @@
 const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const monthOrder = [...new Set(works.map(work => work.period))].reverse();
 const periodLabel = period => period.slice(0, 4) + ' 年 ' + Number(period.slice(5)) + ' 月';
-let month = '';
 const contentTypes = ['视频', '图文', '直播', '策划'];
 for (const work of works) {
   const sources = work.links.map(url => workMetadata[url]).filter(Boolean);
@@ -20,7 +19,7 @@ for (const work of works) {
   }
   work.types = types;
   work.searchText = [work.title, work.credit, ...types, ...[...sources, ...videoRows, ...articleRows].map(row => row.title)]
-    .filter(Boolean).join(' ').toLowerCase();
+    .filter(Boolean).join(' ').normalize('NFKC').toLowerCase();
 }
 const selected = [
   { id: 37, titlePhrases: ['8.0|我通关了，', '但我好像只玩了三分之一？', '《红色沙漠》评测 【UCG】'] },
@@ -36,19 +35,46 @@ function videoRowsFor(work) {
   return videoSheetData.rows.filter(row => row.workIds.includes(work.id));
 }
 
+function sourcePanel(label, preview, body, extraClass = '') {
+  return `<details class="source-data ${extraClass}">
+    <summary>
+      <span>${esc(label)}</span>
+      <span class="source-preview">${esc(preview)}</span>
+      <i class="toggle-mark" aria-hidden="true"></i>
+    </summary>
+    <div class="source-body">${body}</div>
+  </details>`;
+}
+
+function publicationHeading(work, title) {
+  const normalize = text => text.normalize('NFKC').replace(/\s+/g, '');
+  const displayed = selected.find(item => item.id === work.id)?.title || work.title;
+  return title && normalize(title) !== normalize(displayed) ? `<h4>${esc(title)}</h4>` : '';
+}
+
+function platformTable(rows, columns) {
+  const header = columns.map(([, label]) => `<th scope="col">${label}</th>`).join('');
+  const body = rows.map(({name, stats, viewNote}) => {
+    const cells = columns.map(([key]) => {
+      const fallback = key === 'view' && viewNote ? esc(viewNote) : '—';
+      return `<td>${stats[key] == null ? fallback : number(stats[key])}</td>`;
+    }).join('');
+    return `<tr><th scope="row">${esc(name)}</th>${cells}</tr>`;
+  }).join('');
+  return `<div class="platform-table-wrap"><table class="platform-table">
+    <thead><tr><th scope="col">平台</th>${header}</tr></thead><tbody>${body}</tbody>
+  </table></div>`;
+}
+
 function videoSheetPanel(work) {
   return videoRowsFor(work).map(row => {
     const metrics = [['view','播放'], ['reply','评论'], ['share','分享或转发'], ['impressions','展示'], ['interactions','互动']];
     const columns = metrics.filter(([key]) => row.platforms.some(platform => platform.stats[key] != null));
-    const header = columns.map(([, label]) => '<th scope="col">' + label + '</th>').join('');
-    const rows = row.platforms.map(({name, stats}) => {
-      const cells = columns.map(([key]) => '<td>' + (stats[key] == null ? '—' : number(stats[key])) + '</td>').join('');
-      return '<tr><th scope="row">' + esc(name) + '</th>' + cells + '</tr>';
-    }).join('');
-    return '<section class="source-data shortvideo-section"><h3>视频平台数据</h3><div class="shortvideo-record"><h4>' + esc(row.title) + '</h4>' +
-      '<div class="platform-table-wrap"><table class="platform-table"><thead><tr><th scope="col">平台</th>' + header + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<p class="data-time">来源：' + esc(videoSheetData.source) + ' · ' + esc(videoSheetData.sheet) + '第 ' + row.row + ' 行。发布于 ' + row.publishedDate +
-      '。— 表示未提供。' + (row.workIds.length > 1 ? '两条工作记录共用本视频数据，汇总只计一次。' : '') + '</p></div></section>';
+    const plays = row.platforms.find(p => p.name === 'B站')?.stats.view;
+    return sourcePanel('视频平台数据', plays == null ? '' : `B站 ${number(plays)} 播放`, `
+      ${publicationHeading(work, row.title)}
+      ${platformTable(row.platforms, columns)}
+      <p class="data-time">发布于 ${esc(row.publishedDate)}。来源为《${esc(videoSheetData.source)}》${esc(videoSheetData.sheet)}第 ${row.row} 行。破折号表示未提供。${row.workIds.length > 1 ? '两条工作记录共用本视频数据，汇总只计一次。' : ''}</p>`, 'shortvideo-section');
   }).join('');
 }
 
@@ -68,169 +94,478 @@ function shortStats(work, type) {
   const rows = articlesFor(work);
   return rows.length ? number(articleReads(rows)) + ' 阅读' : '';
 }
-function statMarkup(m){const labels={view:m.kind==='video'?'播放':'阅读',like:'点赞',coin:'投币',favorite:'收藏',reply:'评论',danmaku:'弹幕',share:'分享'};return Object.entries(labels).filter(([k])=>m.stats?.[k]!=null).map(([k,label])=>`<div><strong>${number(m.stats[k])}</strong><span>${label}</span></div>`).join('')}
-function douyinFor(w){return douyinWorks.filter(d=>d.workIds.includes(w.id))}
-function douyinButtons(w){return douyinFor(w).map(d=>`<div class="douyin-links"><a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">在抖音观看 ↗<small>抖音 · 新标签页打开</small></a></div>`).join('')}
-function shortVideosFor(w){return shortVideoData.rows.filter(r=>r.workIds.includes(w.id))}
-function shortVideoPanel(w){const rows=shortVideosFor(w);if(!rows.length)return '';return `<section class="source-data shortvideo-section"><h3>短视频平台数据</h3>${rows.map(r=>`<div class="shortvideo-record"><h4>${esc(r.title)}</h4><div class="platform-table-wrap"><table class="platform-table"><thead><tr><th scope="col">平台</th><th scope="col">播放</th><th scope="col">点赞</th><th scope="col">评论</th><th scope="col">转发</th></tr></thead><tbody>${r.platforms.map(p=>`<tr><th scope="row">${esc(p.name)}</th>${['view','like','reply','share'].map(k=>`<td>${p.stats[k]!=null?number(p.stats[k]):k==='view'&&p.viewNote?esc(p.viewNote):'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="data-time">来源：${esc(shortVideoData.source)} · ${esc(shortVideoData.sheet)}第 ${r.row} 行。— 表示未提供。</p></div>`).join('')}<p class="data-time">表内未注明统计截止日期；不同平台分别统计，同一作品的多项分工不重复累计。</p></section>`}
-function douyinPanel(w){return douyinFor(w).map(d=>`<section class="source-data"><a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">抖音 · ${esc(d.title)} ↗</a><p class="source-byline">${esc(d.author)}</p><div class="metric-grid">${statMarkup({kind:'video',stats:d.stats})}</div><p class="data-time">采集于 ${new Date(d.capturedAt).toLocaleString('zh-CN',{timeZone:'Asia/Hong_Kong',hour12:false})}（香港时间） · 播放量未公开，未计入累计播放。</p></section>`).join('')}
-function metadataPanel(w){return w.links.map(url=>{const m=workMetadata[url];if(!m||m.status!=='ok')return '<p class="note">此链接的公开数据暂时无法读取，可通过上方入口查看作品。</p>';const time=new Date(m.fetchedAt).toLocaleString('zh-CN',{timeZone:'Asia/Hong_Kong',hour12:false});const published=m.publishedAt?new Date(m.publishedAt*1000).toLocaleDateString('zh-CN',{timeZone:'Asia/Hong_Kong'}):'';return `<section class="source-data"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">B站 · ${m.kind==='video'?'视频':'图文'} · ${esc(m.title||w.title)} ↗</a><p class="source-byline">${esc(m.author||'')}${published?' · 发布于 '+published:''}${m.duration?' · '+Math.floor(m.duration/60)+':'+String(m.duration%60).padStart(2,'0'):''}</p><div class="metric-grid">${statMarkup(m)}</div>${m.stats?.view==null&&m.readLabel?'<p class="note">平台显示：'+esc(m.readLabel)+'</p>':''}<p class="data-time">采集于 ${time}（香港时间） · 数据为采集时快照</p></section>`}).join('')}
-const captured=Object.values(workMetadata).filter(m=>m.status==='ok'),videos=captured.filter(m=>m.kind==='video'&&m.stats?.view!=null),articles=captured.filter(m=>m.kind==='article'&&m.stats?.view!=null);
-$('#data-summary').innerHTML=`<h3 class="summary-heading bili-heading">B站 · 播放与互动</h3><div class="summary-metrics bili-metrics"><div><strong>${number(videos.reduce((n,m)=>n+m.stats.view,0))}</strong><span>${videos.length} 个视频累计播放（B站）</span></div><div><strong>${number(videos.reduce((n,m)=>n+(m.stats.like??0),0))}</strong><span>视频累计点赞（B站）</span></div><div><strong>${number(videos.reduce((n,m)=>n+(m.stats.favorite??0),0))}</strong><span>视频累计收藏（B站）</span></div></div><p class="data-time">同一链接只计一次；统计为所参与作品的整体数据。采集日期：${captured.length?new Date(captured[0].fetchedAt).toLocaleDateString('zh-CN',{timeZone:'Asia/Hong_Kong'}):'—'}，非实时更新。</p><p class="data-time">已补充短视频表内 ${shortVideoData.rows.length} 个作品的数据，关联 ${new Set(shortVideoData.rows.flatMap(r=>r.workIds)).size} 项工作记录。</p>`;
-const shortPlatforms=[...new Set(shortVideoData.rows.flatMap(r=>r.platforms.map(p=>p.name)))];
-$('#data-summary').insertAdjacentHTML('beforeend',`<div class="short-summary"><h3 class="summary-heading">短视频侧 · 平台播放</h3><div class="short-summary-grid">${shortPlatforms.map(name=>{const sources=shortVideoData.rows.flatMap(r=>r.platforms.filter(p=>p.name===name&&p.stats.view!=null));return `<div><span>${esc(name)}</span><strong>${number(sources.reduce((n,p)=>n+p.stats.view,0))}</strong><small>${sources.length} 个作品有播放数据</small></div>`}).join('')}</div><p class="data-time">来源：短视频侧视频数据一览.xlsx，仅统计已匹配的参与作品；每条作品按平台分别计一次。表内未注明统计截止日期，与上方 B 站公开快照分开呈现。</p></div>`);
+function statMarkup(source) {
+  const labels = {view:source.kind === 'video' ? '播放' : '阅读', like:'点赞', coin:'投币', favorite:'收藏', reply:'评论', danmaku:'弹幕', share:'分享'};
+  return Object.entries(labels).filter(([key]) => source.stats?.[key] != null)
+    .map(([key, label]) => `<div><strong>${number(source.stats[key])}</strong><span>${label}</span></div>`).join('');
+}
+
+function douyinFor(work) {
+  return douyinWorks.filter(item => item.workIds.includes(work.id));
+}
+
+function shortVideosFor(work) {
+  return shortVideoData.rows.filter(row => row.workIds.includes(work.id));
+}
+
+function shortSideStats(work) {
+  const rows = shortVideosFor(work);
+  const plays = rows.flatMap(r => r.platforms).filter(p => p.name !== 'B站（表内）')
+    .reduce((sum, p) => sum + (p.stats.view ?? 0), 0);
+  return rows.length ? number(plays) + ' 短视频播放' : '—';
+}
+
+function shortVideoPanel(work) {
+  const rows = shortVideosFor(work);
+  const columns = [['view','播放'], ['like','点赞'], ['reply','评论'], ['share','转发']];
+  const body = rows.map(row => `
+    <div class="shortvideo-record">
+      ${publicationHeading(work, row.title)}
+      ${platformTable(row.platforms, columns)}
+      <p class="data-time">来源为《${esc(shortVideoData.source)}》${esc(shortVideoData.sheet)}第 ${row.row} 行。</p>
+    </div>`).join('');
+  return sourcePanel('短视频侧', shortSideStats(work), body + `
+    <p class="data-time">表内未注明统计截止日期。不同平台分别统计，同一作品的多项分工只计一次。破折号表示未提供。</p>`, 'shortvideo-section');
+}
+
+function douyinPanel(work) {
+  return douyinFor(work).map(video => sourcePanel('抖音', '', `
+    ${publicationHeading(work, video.title)}
+    <p class="source-byline">${esc(video.author)}</p>
+    <div class="metric-grid">${statMarkup({kind:'video', stats:video.stats})}</div>
+    <p class="data-time">采集于 ${dateText(video.capturedAt)}。播放量未公开，未计入累计播放。</p>`)).join('');
+}
+
+function metadataPanel(work, preferArticle) {
+  const sources = work.links.map(url => workMetadata[url]);
+  if (preferArticle) sources.sort((a, b) => Number(b?.kind === 'article') - Number(a?.kind === 'article'));
+  return sources.map(source => {
+    if (source?.status !== 'ok') return '<p class="note">此链接的公开数据暂时无法读取，可通过上方入口查看作品。</p>';
+    const isVideo = source.kind === 'video';
+    const preview = source.stats?.view == null ? source.readLabel || '' : number(source.stats.view) + (isVideo ? ' 播放' : ' 阅读');
+    const byline = [
+      source.author,
+      source.publishedAt && '发布于 ' + dateText(source.publishedAt * 1000),
+      source.duration && Math.floor(source.duration / 60) + ':' + String(source.duration % 60).padStart(2,'0')
+    ].filter(Boolean).join(' · ');
+    const fetched = new Date(source.fetchedAt).toLocaleString('zh-CN', {timeZone:'Asia/Hong_Kong', hour12:false});
+    return sourcePanel(isVideo ? 'B站 · 视频' : 'B站 · 图文', preview, `
+      ${publicationHeading(work, source.title)}
+      <p class="source-byline">${esc(byline)}</p>
+      <div class="metric-grid">${statMarkup(source)}</div>
+      ${source.stats?.view == null && source.readLabel ? '<p class="note">' + esc(source.readLabel) + '</p>' : ''}
+      <p class="data-time">数据采集于 ${fetched}（香港时间）。</p>`);
+  }).join('');
+}
+
+function liveFor(work) {
+  return liveData.rows.filter(row => row.workIds.includes(work.id));
+}
+
+function liveTotals(rows) {
+  const valid = rows.flatMap(row => row.platforms).filter(p => p.name === 'B站' || p.name === '视频号');
+  return ['viewers','danmaku'].map(key => {
+    const values = valid.map(p => p.stats[key]).filter(value => value != null);
+    return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
+  });
+}
+
+function liveStats(work) {
+  const rows = liveFor(work);
+  if (!rows.length) return '';
+  const [views, danmaku] = liveTotals(rows);
+  const onlyChannels = !rows.some(row => row.platforms.some(p => p.name === 'B站' && p.stats.viewers != null));
+  return [
+    views != null ? number(views) + ' 观看人次' + (onlyChannels ? '（仅视频号）' : '') : '',
+    danmaku != null ? number(danmaku) + ' 弹幕' : ''
+  ].filter(Boolean).join(' · ');
+}
+
+function livePanel(work) {
+  return liveFor(work).map(row => {
+    const platforms = ['B站','视频号'].map(name => row.platforms.find(p => p.name === name) || {name,stats:{}});
+    const [views] = liveTotals([row]);
+    return sourcePanel('直播 · 观看与弹幕', views == null ? '' : number(views) + ' 人次', `
+      ${platformTable(platforms, [['viewers', '观看人数'], ['danmaku', '弹幕数']])}
+      <p class="data-time">来源为《${esc(row.source)}》${esc(row.sheet)} 第 ${row.row} 行。破折号表示未提供。${row.workIds.length > 1 ? '本场为“' + esc(row.title) + '”合并直播，两条作品共用本场数据，汇总仅计一次。' : ''}</p>`, 'live-panel');
+  }).join('');
+}
+
+function articlesFor(work) {
+  return articleData.rows.filter(row => row.workIds.includes(work.id));
+}
+
+function articleReads(rows) {
+  return rows.flatMap(row => row.platforms).reduce((sum,p) => sum + (p.read ?? 0), 0);
+}
+
+function articlePanel(work) {
+  const rows = articlesFor(work);
+  if (!rows.length) return '';
+  const body = rows.map(row => {
+    const platformRows = row.platforms.map(p => {
+      const label = p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)}</a>` : esc(p.name);
+      return `<tr><th scope="row">${label}</th><td>${p.read == null ? '—' : number(p.read)}</td></tr>`;
+    }).join('');
+    const source = row.source
+      ? esc(row.source) + (row.publishedDate ? ' · 发布于 ' + esc(row.publishedDate) : '')
+      : `《${esc(articleData.source)}》${esc(articleData.sheet)} 第 ${row.row} 行`;
+    return `${publicationHeading(work, row.title)}
+      <div class="platform-table-wrap"><table class="platform-table">
+        <thead><tr><th scope="col">平台</th><th scope="col">阅读数</th></tr></thead>
+        <tbody>${platformRows}</tbody>
+        <tfoot><tr><th scope="row">合计</th><td>${number(articleReads([row]))}</td></tr></tfoot>
+      </table></div>
+      <p class="data-time">来源为${source}。${row.workIds.length > 1 ? '同一文章关联多项分工，汇总只计一次。' : ''}</p>`;
+  }).join('');
+  return sourcePanel('文章 · 跨平台阅读', number(articleReads(rows)) + ' 阅读', body + `
+    <p class="data-time">采用表内静态阅读数。破折号表示未提供。表内 B站数据与公开快照分别展示，不重复相加。</p>`, 'article-panel');
+}
+
+
+const videos = Object.values(workMetadata).filter(m => m.status === 'ok' && m.kind === 'video' && m.stats?.view != null);
 const newBiliPlays = videoSheetData.rows.flatMap(row => row.platforms)
   .filter(platform => platform.name === 'B站')
   .reduce((count, platform) => count + (platform.stats.view ?? 0), 0);
-const biliTotal = videos.reduce((total, video) => total + video.stats.view, 0) + newBiliPlays;
-const shortTotal=shortVideoData.rows.reduce((sum,r)=>sum+r.platforms.filter(p=>p.name!=='B站（表内）').reduce((n,p)=>n+(p.stats.view??0),0),0);
-const totalBrowse=biliTotal+shortTotal+liveTotals(liveData.rows)[0]+articleReads(articleData.rows);
-$('#data-summary').insertAdjacentHTML('afterbegin',`<div class="combined-summary"><h3 class="summary-heading">总浏览量</h3><strong>${number(totalBrowse)}</strong><p>B站视频 ${number(biliTotal)} ＋ 短视频侧 ${number(shortTotal)} ＋ 直播观看 ${number(liveTotals(liveData.rows)[0])} ＋ 文章阅读 ${number(articleReads(articleData.rows))}</p><small>视频播放、短视频播放、直播观看人次与文章阅读相加；同一作品的多项分工只计一次，文章阅读统一采用文章栏数据。弹幕不计入总浏览量，跨平台观众未去重。沿用各来源的静态数据。</small></div>`);
-function shortSideStats(w){const rows=shortVideosFor(w);const count=rows.reduce((sum,r)=>sum+r.platforms.filter(p=>p.name!=='B站（表内）').reduce((n,p)=>n+(p.stats.view??0),0),0);return rows.length?number(count)+' 短视频播放':'—'}
+const biliTotal = videos.reduce((sum, video) => sum + video.stats.view, 0) + newBiliPlays;
+const liveAggregate = liveTotals(liveData.rows);
+const shortPlatforms = shortVideoData.rows.flatMap(row => row.platforms).filter(p => p.name !== 'B站（表内）');
+const shortTotal = shortPlatforms.reduce((sum, platform) => sum + (platform.stats.view ?? 0), 0);
+const articlePlatforms = articleData.rows.flatMap(row => row.platforms);
+const articleTotal = articleReads(articleData.rows);
+const totalBrowse = biliTotal + shortTotal + liveAggregate[0] + articleTotal;
+const dateText = value => new Date(value).toLocaleDateString('zh-CN', {timeZone:'Asia/Hong_Kong'});
 
-function liveFor(w){return liveData.rows.filter(r=>r.workIds.includes(w.id))}
-function liveTotals(rows){return ['viewers','danmaku'].map(k=>rows.flatMap(r=>r.platforms).reduce((n,p)=>n+(p.stats[k]??0),0))}
-function liveStats(w){const rows=liveFor(w);if(!rows.length)return '';const [v,d]=liveTotals(rows);return number(v)+' 观看人次 · '+number(d)+' 弹幕'+(rows.some(r=>!r.platforms.some(p=>p.name==='B站'))?'（部分平台）':'')}
-function liveTable(platforms){return '<div class="platform-table-wrap"><table class="platform-table"><thead><tr><th scope="col">平台</th><th scope="col">观看人数</th><th scope="col">弹幕数</th></tr></thead><tbody>'+platforms.map(p=>'<tr><th scope="row">'+esc(p.name)+'</th>'+['viewers','danmaku'].map(k=>'<td>'+(p.stats[k]!=null?number(p.stats[k]):'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
-function livePanel(w){return liveFor(w).map(r=>'<section class="source-data live-panel"><h3>直播 · 观看与弹幕</h3>'+liveTable(['B站','视频号'].map(name=>r.platforms.find(p=>p.name===name)||{name,stats:{}}))+'<p class="data-time">来源：'+esc(r.source)+' · '+esc(r.sheet)+' 第 '+r.row+' 行。— 表示未提供。'+(r.workIds.length>1?'本场为“'+esc(r.title)+'”合并直播，两条作品共用本场数据，汇总仅计一次。':'')+'</p></section>').join('')}
-const liveAggregate=liveTotals(liveData.rows);
-$('#data-summary').insertAdjacentHTML('beforeend','<div class="live-summary"><h3 class="summary-heading">直播 · 观看与弹幕</h3><div class="live-summary-metrics"><div><strong>'+number(liveAggregate[0])+'</strong><span>累计观看人次</span></div><div><strong>'+number(liveAggregate[1])+'</strong><span>累计弹幕数</span></div></div><div class="live-platforms">'+['B站','视频号'].map(name=>{const ps=liveData.rows.flatMap(r=>r.platforms.filter(p=>p.name===name));return '<div><h4>'+name+'</h4>'+['viewers','danmaku'].map((k,i)=>{const values=ps.filter(p=>p.stats[k]!=null);return '<p><span>'+['观看人次','弹幕数'][i]+'</span><strong>'+(values.length?number(values.reduce((n,p)=>n+p.stats[k],0)):'—')+'</strong></p>'}).join('')+'</div>'}).join('')+'</div><p class="data-time">已匹配 38 项直播记录，对应 37 场直播。同场合并内容只计一次；观看人数按场次、平台累计，观众未跨场或跨平台去重。B站有 2 场未提供数据，— 表示未提供。</p><p class="data-time">来源：直播数据统计2025.xlsx、直播数据统计2026.xlsx，沿用表内静态数据。直播观看人次计入上方总浏览量，弹幕数单独展示。</p></div>');
-
-
-function articlesFor(w){return articleData.rows.filter(r=>r.workIds.includes(w.id))}
-function articleReads(rows){return rows.flatMap(r=>r.platforms).reduce((sum,p)=>sum+(p.read??0),0)}
-function articlePanel(w){const rows=articlesFor(w);if(!rows.length)return '';return '<section class="source-data article-panel"><h3>文章 · 阅读数据</h3>'+rows.map(r=>'<h4>'+esc(r.title)+'</h4><div class="platform-table-wrap"><table class="platform-table"><thead><tr><th scope="col">平台</th><th scope="col">阅读数</th></tr></thead><tbody>'+r.platforms.map(p=>'<tr><th scope="row">'+(p.url?'<a href="'+esc(p.url)+'" target="_blank" rel="noopener noreferrer">'+esc(p.name)+' ↗</a>':esc(p.name))+'</th><td>'+(p.read!=null?number(p.read):'—')+'</td></tr>').join('')+'</tbody><tfoot><tr><th scope="row">合计</th><td>'+number(articleReads([r]))+'</td></tr></tfoot></table></div><p class="data-time">来源：'+(r.source?esc(r.source)+(r.publishedDate?' · 发布日期：'+esc(r.publishedDate):''):esc(articleData.source)+' · '+esc(articleData.sheet)+' 第 '+r.row+' 行')+'。'+(r.workIds.length>1?'同一文章关联多项分工，汇总只计一次。':'')+'</p>').join('')+'<p class="data-time">沿用表内静态阅读数；— 表示未提供。表内 B站数据与公开快照分别呈现，不重复相加。</p></section>'}
-$('#data-summary').insertAdjacentHTML('beforeend','<div class="article-summary"><h3 class="summary-heading">文章 · 阅读数据</h3><div class="live-summary-metrics"><div><strong>'+number(articleReads(articleData.rows))+'</strong><span>跨平台累计阅读</span></div><div><strong>'+articleData.rows.length+'</strong><span>篇参与文章</span></div></div><div class="short-summary-grid">'+[...new Set(articleData.rows.flatMap(r=>r.platforms.map(p=>p.name)))].map(name=>{const ps=articleData.rows.flatMap(r=>r.platforms.filter(p=>p.name===name&&p.read!=null));return '<div><span>'+name+'</span><strong>'+number(ps.reduce((n,p)=>n+p.read,0))+'</strong><small>'+ps.length+' 篇文章有阅读数据</small></div>'}).join('')+'</div><p class="data-time">来源：'+esc(articleData.source)+'及作者补充数据。已匹配 '+articleData.rows.length+' 篇文章，关联 '+new Set(articleData.rows.flatMap(r=>r.workIds)).size+' 项工作记录；同篇文章多项分工只计一次，各平台阅读分别累计。沿用表内静态数据，未注明统计截止日期。</p><p class="data-time">文章阅读统一采用本栏的文章表及补充数据，并计入上方总浏览量；同篇文章的 B站公开快照不再重复累计。</p></div>');
-
-
-// Keep the overview compact while retaining all platform details.
-const summaryRoot=$('#data-summary');
-const biliBody=document.createElement('div');
-let biliNode=$('.bili-heading').nextElementSibling;
-while(biliNode&&!biliNode.classList.contains('short-summary')){const next=biliNode.nextElementSibling;biliBody.append(biliNode);biliNode=next}
-$('.bili-heading').remove();
-biliBody.querySelector('.bili-metrics>div').remove();
-biliBody.querySelectorAll('.data-time')[1]?.remove();
-biliBody.insertAdjacentHTML('beforeend', '<p class="data-time">新增 ' + number(newBiliPlays) +
-  ' 次 B站播放，来自 ' + videoSheetData.rows.length + ' 条视频的 UCG 视频统计表。新增视频的其他平台数据见作品详情。点赞与收藏沿用 B站公开快照。</p>');
-$('.live-summary .live-summary-metrics>div').remove();
-$('.article-summary .live-summary-metrics').remove();
-const overviewSections=[['B站视频',biliTotal,biliBody],['短视频侧',shortTotal,$('.short-summary')],['直播观看',liveAggregate[0],$('.live-summary')],['文章阅读',articleReads(articleData.rows),$('.article-summary')]];
-for(const [label,value,body] of overviewSections){
- body.querySelector('.summary-heading')?.remove();
- body.classList.add('overview-body');
- const details=document.createElement('details');details.className='overview-fold';
- details.innerHTML='<summary><span class="overview-label">'+label+'</span><strong>'+number(value)+'</strong><span class="overview-toggle" aria-hidden="true"><span class="fold-more">展开 ＋</span><span class="fold-less">收起 −</span></span></summary>';
- details.append(body);summaryRoot.append(details);
+function platformBreakdown(platforms, metric, unit) {
+  const names = [...new Set(platforms.map(p => p.name))];
+  return names.map(name => {
+    const values = platforms.filter(p => p.name === name).map(metric).filter(value => value != null);
+    const total = values.reduce((sum, value) => sum + value, 0);
+    return `<div><span>${esc(name)}</span><strong>${number(total)}</strong><small>${values.length} ${unit}</small></div>`;
+  }).join('');
 }
-$('.combined-summary p').remove();
-$('.combined-summary small').textContent='B站视频播放、短视频播放、直播观看与文章阅读合计。按作品及平台累计，同一作品多项分工只计一次。非独立访客数。';
+
+function overview(label, total, body) {
+  return `<details class="overview-fold">
+    <summary><span class="overview-label">${label}</span><strong>${number(total)}</strong><i class="toggle-mark" aria-hidden="true"></i></summary>
+    <div class="overview-body">${body}</div>
+  </details>`;
+}
+
+const biliDetails = `
+  <div class="metric-grid">
+    <div><span>视频累计点赞</span><strong>${number(videos.reduce((sum, v) => sum + (v.stats.like ?? 0), 0))}</strong></div>
+    <div><span>视频累计收藏</span><strong>${number(videos.reduce((sum, v) => sum + (v.stats.favorite ?? 0), 0))}</strong></div>
+  </div>
+  <p class="data-time">点赞与收藏取自 ${dateText(videos[0].fetchedAt)} 的 ${videos.length} 条 B站视频快照。播放量另含 UCG 视频统计表中 ${videoSheetData.rows.length} 条视频的 ${number(newBiliPlays)} 次播放。</p>`;
+const shortDetails = `
+  <div class="metric-grid">${platformBreakdown(shortPlatforms, p => p.stats.view, '条视频')}</div>
+  <p class="data-time">来自《短视频侧视频数据一览》，按作品和平台分别累计。表中未标注统计截止日期。</p>`;
+const liveDetails = `
+  <div class="live-summary-metrics"><span>累计弹幕</span><strong>${number(liveAggregate[1])}</strong></div>
+  <div class="live-platforms">${['B站','视频号'].map(name => {
+    const rows = liveData.rows.flatMap(row => row.platforms.filter(p => p.name === name));
+    const metrics = ['viewers','danmaku'].map((key, index) => {
+      const values = rows.map(p => p.stats[key]).filter(value => value != null);
+      return `<p>${index ? '弹幕数' : '观看人次'}<strong>${values.length ? number(values.reduce((a,b) => a + b, 0)) : '—'}</strong></p>`;
+    });
+    return `<div><h4>${name}</h4>${metrics.join('')}</div>`;
+  }).join('')}</div>
+  <p class="data-time">来自 2025、2026 年直播统计表。共 ${new Set(liveData.rows.flatMap(r => r.workIds)).size} 项记录、${liveData.rows.length} 场直播，按场次和平台累计。B站有 2 场缺少数据，破折号表示未提供。</p>`;
+const articleDetails = `
+  <div class="metric-grid">${platformBreakdown(articlePlatforms, p => p.read, '篇文章')}</div>
+  <p class="data-time">共 ${articleData.rows.length} 篇文章，来自 UCG 新媒体文章阅读量统计表和作者补充数据。每篇文章在每个平台只计一次。</p>`;
+
+$('#data-summary').innerHTML = `
+  <div class="combined-summary">
+    <h3 class="summary-heading">总浏览量</h3>
+    <strong>${number(totalBrowse)}</strong>
+    <small>合计视频播放、直播观看人次和文章阅读量。同一作品的多项分工只计一次，跨平台观众未去重。</small>
+  </div>
+  <div class="breakdown">
+    ${overview('B站视频', biliTotal, biliDetails)}
+    ${overview('短视频侧', shortTotal, shortDetails)}
+    ${overview('直播观看', liveAggregate[0], liveDetails)}
+    ${overview('文章阅读', articleTotal, articleDetails)}
+  </div>`;
 
 $('#total').textContent=works.length;
+function featuredTitle(item, fallback) {
+  if (item?.titlePhrases) {
+    return item.titlePhrases.map(phrase => `<span class="title-phrase">${esc(phrase)}</span>`).join('');
+  }
+  return esc(fallback);
+}
+
 function featureCard(item) {
   const work = works.find(entry => entry.id === item.id);
   const personal = item.personalUrl && personalAccount.videos.find(video => video.url === item.personalUrl);
   const cover = work ? sourceFor(work).localCover : item.cover;
-  const title = item.titlePhrases
-    ? item.titlePhrases.map(phrase => `<span class="title-phrase">${esc(phrase)}</span>`).join('')
-    : esc(work ? item.title : personal.title);
-  const content = `<div class="cover has-image"><img src="${esc(cover)}" alt="" loading="lazy"></div>
-    <div class="feature-meta">${work ? esc(work.types.join(' · ')) : '个人视频'}</div>
+  const title = featuredTitle(item, work ? item.title : personal.title);
+  const format = work ? work.types.join(' · ') : '个人视频';
+  const credit = work ? work.credit.replaceAll('/', ' · ') : personalAccount.name + '的 B站账号';
+  const content = `
+    <div class="cover"><img src="${esc(cover)}" alt="" width="1280" height="720" loading="lazy"></div>
     <h3>${title}</h3>
-    <p class="feature-credit">${work ? '<span>参与</span>' + esc(work.credit.replaceAll('/', ' · ')) : esc(personalAccount.name) + ' · B站个人账号 ↗'}</p>`;
+    <div class="feature-credit">
+      <span class="feature-meta">${esc(format)}</span>
+      ${format === credit ? '' : `<span>${esc(credit)}</span>`}
+    </div>`;
   if (personal) return `<a class="feature" href="${esc(personal.url)}" target="_blank" rel="noopener noreferrer">${content}</a>`;
-  return `<button class="feature" data-id="${work.id}">${content}</button>`;
+  return `<button class="feature" data-id="${work.id}" aria-haspopup="dialog">${content}</button>`;
 }
 
 $('#features').innerHTML = selected.map(featureCard).join('');
-$('#contents-list').innerHTML = contentTypes.map(type =>
-  `<li><a href="#catalog" data-contents-type="${esc(type)}"><span>${esc(type)}</span><span class="contents-count">${works.filter(work => work.types.includes(type)).length}</span><span class="contents-arrow" aria-hidden="true">↘</span></a></li>`
-).join('');
-$('#contents-list').addEventListener('click', event => {
-  const link = event.target.closest('[data-contents-type]');
-  if (!link) return;
-  $('#reset').click();
-  $('#type').value = link.dataset.contentsType;
-  render();
-  $('#type').focus({preventScroll:true});
-});
-for (const type of contentTypes) {
-  $('#type').add(new Option(type, type));
-}
 
-$('#month-select').add(new Option('全部月份', ''));
-for (const period of monthOrder) {
-  $('#month-select').add(new Option(periodLabel(period), period));
+const catalog = $('#catalog');
+const filters = $('#catalog form');
+const search = $('#search');
+const typeGroup = $('#type');
+const monthSelect = $('#month-select');
+const platformSelect = $('#platform');
+const commercialSelect = $('#commercial');
+const expandAll = $('#expand-all');
+const entries = $('#entries');
+const typeCounts = contentTypes.map(type => ({
+  type,
+  count: works.filter(work => work.types.includes(type)).length
+}));
+const maxCount = Math.max(...typeCounts.map(item => item.count), 1);
+$('#contents-list').innerHTML = typeCounts.map(({type, count}) => `
+  <li>
+    <a href="#catalog" data-contents-type="${type}">
+      <span>${type}</span>
+      <span class="meter" aria-hidden="true" style="--ticks:${maxCount};--fill:${100 * count / maxCount}%"></span>
+      <span class="contents-count">${count}</span>
+    </a>
+  </li>`).join('');
+
+for (const {type, count} of [{type:'', count:works.length}, ...typeCounts]) {
+  typeGroup.insertAdjacentHTML('beforeend', `
+    <label>
+      <input type="radio" name="category" value="${type}" ${type ? '' : 'checked'}>
+      <span>${type || '全部'}</span><small>${count}</small>
+    </label>`);
 }
-$('#months').innerHTML = '<button class="active" data-month="" aria-pressed="true">全部月份</button>' +
-  monthOrder.map(period => `<button data-month="${period}" aria-pressed="false">${period.replace('-', '/')}</button>`).join('');
-$('#month-select').addEventListener('change', event => {
-  document.querySelector(`[data-month="${event.target.value}"]`).click();
-});
+for (const period of monthOrder) {
+  monthSelect.add(new Option(period.replace('-', '年') + '月', period));
+}
 
 function hasBiliData(work) {
   return work.links.some(url => new URL(url).hostname === 'www.bilibili.com') ||
     videoRowsFor(work).some(row => row.platforms.some(p => p.name === 'B站' && p.stats.view != null)) ||
+    liveFor(work).some(row => row.platforms.some(p => p.name === 'B站' && p.stats.viewers != null)) ||
     articlesFor(work).some(row => row.platforms.some(p => p.name === 'B站' && p.read != null));
 }
+
 
 function entryMarkup(work, platform, type) {
   const stats = platform === 'short' ? shortSideStats(work) :
     work.types.includes('直播') ? liveStats(work) : shortStats(work, type);
   const date = work.period + '-' + String(work.day).padStart(2, '0');
-  return `<button class="entry" data-id="${work.id}">
+  return `<button class="entry" data-id="${work.id}" aria-haspopup="dialog">
     <time datetime="${date}">${date.slice(5).replace('-', '/')}</time>
-    <div><h3>${esc(work.title)}${work.commercial ? '<span class="badge">商单</span>' : ''}</h3>
-      <p class="entry-credit">${esc(work.credit.replaceAll('/', ' · '))}</p></div>
-    <span class="entry-data"><span class="category">${esc(work.types.join(' · '))}</span><span class="entry-stats">${esc(stats || '—')}</span></span>
-    <span class="entry-action"><span class="link-availability">查看记录</span><span class="arrow" aria-hidden="true">↗</span></span>
+    <span class="entry-copy">
+      <span class="entry-title">${esc(work.title)}${work.commercial ? '<span class="badge">商单</span>' : ''}</span>
+      ${work.types.join('') === work.credit ? '' : `<span class="entry-credit">${esc(work.credit.replaceAll('/', ' · '))}</span>`}
+    </span>
+    <span class="entry-data">
+      <span class="category">${esc(work.types.join(' · '))}</span>
+      <span class="entry-stats">${esc(stats || '')}</span>
+    </span>
+    <span class="entry-action" aria-hidden="true">详情</span>
   </button>`;
 }
 
+function updateExpansion() {
+  const allOpen = !entries.querySelector('.archive-month:not([open])');
+  expandAll.textContent = allOpen ? '全部收起' : '全部展开';
+  expandAll.setAttribute('aria-expanded', String(allOpen));
+}
+
 function render() {
-  const terms = $('#search').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  const type = $('#type').value;
-  const platform = $('#platform').value;
-  const commercial = $('#commercial').value;
+  const terms = search.value.normalize('NFKC').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const type = filters.elements.category.value;
+  const month = monthSelect.value;
+  const platform = platformSelect.value;
+  const commercial = commercialSelect.value;
   const filtering = Boolean(month || terms.length || type || platform || commercial);
-  const matches = works.filter(work => {
+  const candidates = works.filter(work => {
     if (month && work.period !== month) return false;
     if (!terms.every(term => work.searchText.includes(term))) return false;
-    if (type && !work.types.includes(type)) return false;
     if (platform === 'short' && !shortVideosFor(work).length && !douyinFor(work).length) return false;
     if (platform === 'bilibili' && !hasBiliData(work)) return false;
     return !commercial || work.commercial === (commercial === 'yes');
   });
-  $('#month-select').value = month;
-  $('#result-count').textContent = filtering ? `找到 ${matches.length} 项，共 ${works.length} 项` : `共 ${works.length} 项工作记录`;
+  for (const input of filters.elements.category) {
+    const count = input.value ? candidates.filter(work => work.types.includes(input.value)).length : candidates.length;
+    input.closest('label').querySelector('small').textContent = count;
+  }
+  const matches = type ? candidates.filter(work => work.types.includes(type)) : candidates;
+  $('#result-count').textContent = filtering ? `找到 ${matches.length} 项` : `共 ${works.length} 项`;
   $('#reset').disabled = !filtering;
   const groups = monthOrder.map(period => ({
     period, records: matches.filter(work => work.period === period)
   })).filter(group => group.records.length);
-  $('#entries').innerHTML = groups.map(({period, records}, index) => `
+  expandAll.hidden = groups.length < 2;
+  entries.innerHTML = groups.map(({period, records}, index) => `
     <details class="archive-month" ${filtering || index === 0 ? 'open' : ''}>
-      <summary class="month-heading">${periodLabel(period)} <span>${records.length} 项</span></summary>
+      <summary class="month-heading">
+        <span>${periodLabel(period)}</span><small>${records.length} 项</small><i class="toggle-mark" aria-hidden="true"></i>
+      </summary>
       ${records.map(work => entryMarkup(work, platform, type)).join('')}
-    </details>`).join('') || '<p class="empty">没有找到匹配的作品。试试其他关键词，或重置筛选。</p>';
+    </details>`).join('') || `
+      <div class="empty"><h3>没有匹配的记录</h3><p>试试更短的关键词，或清除筛选条件。</p>
+      <button type="button" class="inline-link" id="empty-reset">查看全部记录</button></div>`;
+  updateExpansion();
 }
 
-function linkLabel(url,w){return url.includes('/opus/')?'阅读图文':w.types.includes('直播')?'观看直播回放':'观看视频'}
-function linkAvailability(w){return w.links.length ? [...new Set(w.links.map(url=>url.includes('/opus/')?'图文':'视频'))].join(' / ')+' ↗' : '链接未收录'}
-function topic(w){return /黑旗/.test(w.title)?'黑旗':/PUBG/.test(w.title)?'PUBG':/消光困兽/.test(w.title)?'消光困兽':/红色沙漠/.test(w.title)?'红色沙漠':/11bit/.test(w.title)?'11bit':/ARC GAMES/.test(w.title)?'ARC GAMES':null}
-function detail(id){const w=works.find(w=>w.id===Number(id));if(!w)return;const key=topic(w),related=key?works.filter(x=>x.id!==w.id&&topic(x)===key):[];$('#detail-content').innerHTML=`<div class="detail-meta">${w.date} / ${esc(w.types.join(' · '))}${w.commercial?' / 商单':''}</div><h2 id="detail-title">${esc(w.title)}</h2><div class="work-links">${w.links.map(url=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${linkLabel(url,w)} <span aria-hidden="true">↗</span><small>哔哩哔哩 · 新标签页打开</small></a>`).join('')}</div>${douyinButtons(w)}<dl><dt>我的分工</dt><dd>${esc(w.credit.replaceAll('/',' · '))}</dd><dt>归档日期</dt><dd>${w.year} 年 ${w.month} 月 ${w.day} 日</dd></dl>${articlePanel(w)}${w.types.includes('直播')?livePanel(w):metadataPanel(w)+videoSheetPanel(w)}${shortVideosFor(w).length?shortVideoPanel(w):douyinPanel(w)}${related.length?`<div class="related"><h3>同一专题 · ${key}</h3>${related.map(x=>`<button data-id="${x.id}">${x.date} / ${esc(x.title)}<br><span>${esc(x.credit)}</span></button>`).join('')}</div>`:''}<p class="note">${w.links.length?'作品链接由档案作者提供。':(w.types.includes('直播')&&!liveFor(w).length?'此场直播暂未收录链接或统计数据。':'此项记录暂未收录作品链接。')}${w.title.includes('等待甲方')?'修改状态保留原清单记录。':''}</p>`;if(!$('#detail').open)$('#detail').showModal();$('#detail').scrollTop=0}
-document.addEventListener('click',e=>{const work=e.target.closest('[data-id]');if(work)detail(work.dataset.id);const m=e.target.closest('[data-month]');if(m){month=m.dataset.month;document.querySelectorAll('[data-month]').forEach(b=>{b.classList.toggle('active',b===m);b.setAttribute('aria-pressed',String(b===m))});render()}});
-$('#search').addEventListener('input',render);['type','platform','commercial'].forEach(id=>$('#'+id).addEventListener('change',render));$('#reset').addEventListener('click',()=>{$('#search').value='';['type','platform','commercial'].forEach(id=>$('#'+id).value='');document.querySelector('[data-month=""]').click()});$('#close').addEventListener('click',()=>$('#detail').close());$('#detail').addEventListener('click',e=>{if(e.target===$('#detail')){const r=$('#detail').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('#detail').close()}});render();
+function resetFilters(type = '') {
+  search.value = '';
+  monthSelect.value = '';
+  platformSelect.value = '';
+  commercialSelect.value = '';
+  const category = Array.from(filters.elements.category).find(input => input.value === type);
+  (category || filters.elements.category[0]).checked = true;
+  render();
+}
 
-$('#about').insertAdjacentHTML('beforeend',`<div class="personal-account"><div class="personal-heading"><h3>磁带雨 · 个人账号</h3><a href="${esc(personalAccount.url)}" target="_blank" rel="noopener noreferrer">访问 B站主页 ↗</a></div><div class="personal-metrics"><div><strong>约 ${number(personalAccount.videos.reduce((n,v)=>n+v.viewApprox,0))}</strong><span>两条视频累计播放</span></div><div><strong>${number(personalAccount.followers)}</strong><span>粉丝</span></div><div><strong>${number(personalAccount.likes)}</strong><span>账号累计获赞</span></div><div><strong>${number(personalAccount.posts)}</strong><span>视频投稿</span></div></div><p class="data-time">个人账号公开数据 · 采集于 ${new Date(personalAccount.capturedAt).toLocaleDateString('zh-CN',{timeZone:'Asia/Hong_Kong'})}，非实时更新。为账号累计数据，不限本档案年度，未计入上方总浏览量。</p></div>`);
+function keepResultsVisible() {
+  if (catalog.getBoundingClientRect().top < $('.masthead').offsetHeight - 1) {
+    catalog.scrollIntoView({behavior:'instant'});
+  }
+}
 
+filters.addEventListener('submit', event => {
+  event.preventDefault();
+  search.blur();
+  catalog.scrollIntoView();
+});
+filters.addEventListener('reset', event => {
+  event.preventDefault();
+  resetFilters();
+  keepResultsVisible();
+});
+filters.addEventListener('input', () => {
+  render();
+  keepResultsVisible();
+});
+entries.addEventListener('toggle', updateExpansion, true);
+expandAll.addEventListener('click', () => {
+  const open = Boolean(entries.querySelector('.archive-month:not([open])'));
+  entries.querySelectorAll('.archive-month').forEach(group => { group.open = open; });
+  keepResultsVisible();
+  updateExpansion();
+});
+function openCatalog(control) {
+  if (location.hash !== '#catalog') history.pushState(null, '', '#catalog');
+  control.focus({preventScroll:true});
+  catalog.scrollIntoView();
+}
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[href="#catalog"]');
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (link.matches('.search-jump')) {
+    openCatalog(search);
+  } else {
+    resetFilters(link.dataset.contentsType);
+    openCatalog(typeGroup.querySelector(':checked'));
+  }
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+  if ($('#detail').open || event.target.matches('input:not([type="radio"]), select, textarea, [contenteditable]')) return;
+  event.preventDefault();
+  openCatalog(search);
+});
+render();
+
+const dialog = $('#detail');
+const topics = ['黑旗', 'PUBG', '消光困兽', '红色沙漠', '11bit', 'ARC GAMES'];
+function detail(id, fromCatalog) {
+  const work = works.find(item => item.id === Number(id));
+  if (!work) return;
+  const topic = topics.find(name => work.title.includes(name));
+  const related = topic ? works.filter(item => item.id !== work.id && item.title.includes(topic)) : [];
+  const live = work.types.includes('直播');
+  const featured = selected.find(item => item.id === work.id);
+  const platform = fromCatalog ? platformSelect.value : '';
+  const preferArticle = fromCatalog && filters.elements.category.value === '图文';
+  const primary = live ? livePanel(work) : metadataPanel(work, preferArticle) + videoSheetPanel(work);
+  const short = shortVideosFor(work).length ? shortVideoPanel(work) : douyinPanel(work);
+  const article = articlePanel(work);
+  const panels = platform === 'short' ? short + primary + article
+    : preferArticle && platform !== 'bilibili' ? article + primary + short
+    : primary + short + article;
+  const links = work.links.map(url => {
+    const action = url.includes('/opus/') ? '阅读图文' : live ? '观看直播回放' : '观看视频';
+    return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">B站${action}</a>`;
+  });
+  douyinFor(work).forEach(video => {
+    links.push(`<a href="${esc(video.url)}" target="_blank" rel="noopener noreferrer">抖音观看</a>`);
+  });
+  const note = live && !liveFor(work).length ? '此场直播暂未收录链接或统计数据。' : '此项记录暂未收录作品链接。';
+  $('#detail-content').innerHTML = `
+    <div class="detail-meta">${work.year}.${String(work.month).padStart(2,'0')}.${String(work.day).padStart(2,'0')}
+      <span>${esc(work.types.join(' · '))}</span>${work.commercial ? '<span class="badge">商单</span>' : ''}
+    </div>
+    <h2 id="detail-title">${featuredTitle(featured, featured?.title || work.title)}</h2>
+    ${work.types.join('') === work.credit ? '' : '<p class="my-credit"><span>我的分工</span>' + esc(work.credit.replaceAll('/', ' · ')) + '</p>'}
+    ${links.length ? '<div class="work-links">' + links.join('') + '</div>' : '<p class="note">' + note + '</p>'}
+    ${panels ? '<div class="detail-sources">' + panels + '</div>' : ''}
+    ${related.length ? `<div class="related">
+      <h3>同一专题 · ${esc(topic)}</h3>
+      ${related.map(item => `<button data-id="${item.id}"><time>${item.date}</time><span>${esc(item.title)}</span></button>`).join('')}
+    </div>` : ''}
+    ${work.title.includes('等待甲方') ? '<p class="note">修改状态沿用原始记录。</p>' : ''}`;
+  const firstSource = dialog.querySelector('.source-data');
+  if (firstSource) firstSource.open = true;
+  if (!dialog.open) dialog.showModal();
+  $('#close').focus({preventScroll:true});
+  dialog.scrollTop = 0;
+}
+
+document.addEventListener('click', event => {
+  const target = event.target.closest('[data-id]');
+  if (target) detail(target.dataset.id, entries.contains(target));
+  if (event.target.id === 'empty-reset') {
+    resetFilters();
+    catalog.scrollIntoView();
+    search.focus({preventScroll:true});
+  }
+});
+$('#close').addEventListener('click', () => dialog.close());
+dialog.addEventListener('click', event => {
+  if (event.target !== dialog) return;
+  const bounds = dialog.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right ||
+      event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+});
+
+const personalViews = personalAccount.videos.reduce((sum, video) => sum + video.viewApprox, 0);
+$('.personal-account').innerHTML = `
+  <div class="personal-heading">
+    <h3>磁带雨 · 个人账号</h3><a class="inline-link" href="${esc(personalAccount.url)}" target="_blank" rel="noopener noreferrer">访问 B站主页</a>
+  </div>
+  <div class="personal-metrics">
+    <div><strong>约 ${number(personalViews)}</strong><span>累计播放</span></div>
+    <div><strong>${number(personalAccount.followers)}</strong><span>粉丝</span></div>
+    <div><strong>${number(personalAccount.likes)}</strong><span>获赞</span></div>
+    <div><strong>${number(personalAccount.posts)}</strong><span>投稿</span></div>
+  </div>
+  <p class="data-time">个人账号累计数据单独统计。账号快照采集于 ${dateText(personalAccount.capturedAt)}，播放量由作者提供。</p>`;
 const personalLabels={danmaku:'弹幕',like:'点赞',coin:'硬币',favorite:'收藏',share:'分享'};
-$('.personal-account').insertAdjacentHTML('beforeend',`<details class="personal-works overview-fold"><summary><span class="overview-label">个人作品 · ${personalAccount.videos.length} 条</span><span class="overview-toggle" aria-hidden="true"><span class="fold-more">展开 ＋</span><span class="fold-less">收起 −</span></span></summary><div class="overview-body"><div class="personal-video-grid">${personalAccount.videos.map(v=>`<article class="personal-video"><h4><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">${esc(v.title)} ↗</a></h4><p class="personal-play">约 ${number(v.viewApprox)} <span>播放</span></p><dl>${Object.entries(personalLabels).map(([k,label])=>`<div><dt>${label}</dt><dd>${number(v[k])}</dd></div>`).join('')}</dl></article>`).join('')}</div><p class="data-time">作品数据由作者提供。播放量由 5.3万、4.7万换算，为约数；两条视频的互动数与账号累计获赞统计范围及采集时间不同，分别展示。</p></div></details>`);
+$('.personal-account').insertAdjacentHTML('beforeend',`<details class="personal-works overview-fold"><summary><span class="overview-label">个人作品 · ${personalAccount.videos.length} 条</span><i class="toggle-mark" aria-hidden="true"></i></summary><div class="overview-body"><div class="personal-video-grid">${personalAccount.videos.map(v=>`<article class="personal-video"><h4><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">${esc(v.title)}</a></h4><p class="personal-play">约 ${number(v.viewApprox)} <span>播放</span></p><dl>${Object.entries(personalLabels).map(([k,label])=>`<div><dt>${label}</dt><dd>${number(v[k])}</dd></div>`).join('')}</dl></article>`).join('')}</div><p class="data-time">作品数据由作者提供。播放量由 5.3万、4.7万换算，为约数；两条视频的互动数与账号累计获赞统计范围及采集时间不同，分别展示。</p></div></details>`);
+
 const navLinks = [...document.querySelectorAll('.bar nav a')];
 const navSections = navLinks.map(link => document.querySelector(link.hash));
 let navFrame = 0;
 function updateNav() {
   const top = document.querySelector('.masthead').offsetHeight + 28;
-  const current = navSections.filter(section => section.getBoundingClientRect().top <= top).at(-1);
+  const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+  const usingFilters = filters.matches(':focus-within') && catalog.getBoundingClientRect().top >= top - 32;
+  const current = atEnd && !usingFilters ? navSections.at(-1) : navSections.filter(section => section.getBoundingClientRect().top <= top).at(-1);
   navLinks.forEach(link => {
     if (current && link.hash === '#' + current.id) link.setAttribute('aria-current', 'location');
     else link.removeAttribute('aria-current');
@@ -242,4 +577,6 @@ function scheduleNav() {
 }
 window.addEventListener('scroll', scheduleNav, {passive:true});
 window.addEventListener('resize', scheduleNav);
+filters.addEventListener('focusin', scheduleNav);
+filters.addEventListener('focusout', scheduleNav);
 updateNav();
