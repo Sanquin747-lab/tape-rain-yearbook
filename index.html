@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f8f5">
   <meta name="description" content="磁带雨的游戏编辑作品集。浏览评测、采访、直播与影像制作，查看每件作品的分工和数据。">
-  <title>磁带雨 · 游戏编辑作品集</title>
+  <title>磁带雨 · 游戏内容编辑</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='8' fill='%23212220'/%3E%3Crect x='6' y='13' width='36' height='22' rx='3' fill='%23f6f4ed'/%3E%3Cpath d='M15 21h18v6H15z' fill='%23212220'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=editorial-3">
+  <link rel="stylesheet" href="style.css?v=index-1">
   <script src="data.js" defer></script>
   <script src="links.js" defer></script>
   <script src="metadata.js" defer></script>
@@ -17,16 +17,17 @@
   <script src="articles.js" defer></script>
   <script src="personal.js" defer></script>
   <script src="videos.js" defer></script>
-  <script src="app.js?v=editorial-3" defer></script>
+  <script src="app.js?v=index-1" defer></script>
 </head>
 <body id="top">
   <a href="#main" class="skip">跳到正文</a>
   <header class="masthead">
     <div class="shell bar">
-      <a class="brand" href="#top" aria-label="磁带雨，回到首页"><i class="cassette-mark" aria-hidden="true"></i>磁带雨<span lang="en">TAPE RAIN</span></a>
+      <a class="brand" href="#top" aria-label="磁带雨，回到首页"><i class="cassette-mark" aria-hidden="true"></i><span lang="en">TAPE RAIN</span></a>
       <nav aria-label="主导航">
-        <a href="#selected">精选作品</a>
-        <a href="#archive">作品档案</a>
+        <a href="#selected" aria-label="精选作品">精选<span>作品</span></a>
+        <a href="#overview" aria-label="数据概览">数据<span>概览</span></a>
+        <a href="#archive" aria-label="作品档案"><span>作品</span>档案</a>
         <a href="#about">关于</a>
       </nav>
       <a class="search-jump" href="#catalog" aria-label="搜索作品" aria-keyshortcuts="/">
@@ -37,41 +38,58 @@
   <main id="main" class="shell">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="imprint"><span>UCG 游戏内容创作</span><i></i><span class="date-range">2025.09 — 2026.10</span></p>
-        <h1 id="hero-title">磁带雨的<br>游戏作品集<span class="end-dot">。</span></h1>
-        <p class="intro">写评测，做采访，也在镜头前直播。</p>
+        <h1 id="hero-title">磁带雨<span class="end-dot" aria-hidden="true"></span><span class="hero-role">游戏内容编辑</span></h1>
+        <p class="intro" lang="en">Game Editor &amp; Content Creator</p>
+        <p class="imprint">UCG <i aria-hidden="true"></i><span class="date-range">2025.09 — 2026.10</span></p>
       </div>
       <nav class="contents" aria-labelledby="contents-heading">
         <div class="contents-head"><h2 id="contents-heading">按类型浏览</h2><a href="#catalog" class="all-records">全部 <b id="total">—</b> 项</a></div>
         <ul id="contents-list"></ul>
-        <p class="contents-note">每格代表一项工作记录，同一项可属多类。</p>
+        <p class="contents-note">每格代表一项工作记录，同一项可归入多个类别。</p>
       </nav>
     </section>
     <section id="selected" aria-labelledby="selected-title">
-      <div class="section-title"><h2 id="selected-title">精选作品</h2><a class="inline-link" href="#archive">浏览作品档案</a></div>
+      <div class="section-title"><h2 id="selected-title"><span class="folio" aria-hidden="true">01</span>精选作品</h2><a class="inline-link" href="#archive">浏览作品档案</a></div>
       <div class="feature-grid" id="features"></div>
     </section>
-    <section id="archive" aria-labelledby="archive-title">
-      <div class="section-title"><h2 id="archive-title">作品档案</h2><span class="date-range">2025.09 — 2026.10</span></div>
+    <section id="overview" aria-labelledby="overview-title">
+      <div class="section-title"><h2 id="overview-title"><span class="folio" aria-hidden="true">02</span>数据概览</h2><span class="date-range">2025.09 — 2026.10</span></div>
       <div id="data-summary"></div>
+    </section>
+    <section id="archive" aria-labelledby="archive-title">
       <div id="catalog">
+        <div class="section-title" id="projects">
+          <h2 id="archive-title"><span class="folio" aria-hidden="true">03</span>作品档案</h2>
+          <nav class="index-switch" aria-label="浏览方式">
+            <a href="#catalog" aria-current="true">时间索引</a>
+            <span aria-hidden="true">/</span>
+            <a href="#projects">项目索引</a>
+          </nav>
+        </div>
         <form class="filters" role="search" aria-label="筛选作品档案">
           <div class="catalog-top">
             <fieldset id="type"><legend class="visually-hidden">内容类型</legend></fieldset>
-            <label class="search-field">
-              <i class="magnifier" aria-hidden="true"></i>
-              <input id="search" type="search" aria-label="搜索作品" placeholder="搜索游戏名、标题或分工" autocomplete="off" enterkeyhint="search">
-            </label>
+            <div class="search-tools">
+              <label class="search-field">
+                <i class="magnifier" aria-hidden="true"></i>
+                <input id="search" type="search" aria-label="搜索作品" placeholder="搜索游戏名、标题或分工" autocomplete="off" enterkeyhint="search">
+              </label>
+              <button type="button" id="facet-toggle" aria-controls="facets" aria-expanded="false">
+                <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 6h4m5 0h9M1 14h10m4 0h4"/><circle cx="7.5" cy="6" r="2.25"/><circle cx="13" cy="14" r="2.25"/></svg>
+                筛选<span id="facet-count"></span>
+              </button>
+            </div>
           </div>
           <div class="catalog-tools">
-            <div class="facets">
+            <div class="facets" id="facets">
               <label class="select-field"><select id="month-select" aria-label="选择月份"><option value="">全部月份</option></select></label>
               <label class="select-field"><select id="platform" aria-label="发布平台"><option value="">全部平台</option><option value="short">短视频侧</option><option value="bilibili">B站</option></select></label>
               <label class="select-field"><select id="commercial" aria-label="合作属性"><option value="">全部合作属性</option><option value="yes">标注商单</option><option value="no">未标注商单</option></select></label>
             </div>
             <div class="results-top">
               <span id="result-count" aria-live="polite"></span>
-              <button type="reset" id="reset">重置筛选</button>
+              <button type="reset" id="reset" aria-label="重置筛选">重置<span>筛选</span></button>
+              <button type="button" id="toggle-stats" aria-controls="entries">隐藏数据</button>
               <button type="button" id="expand-all" aria-controls="entries">全部展开</button>
             </div>
           </div>
@@ -80,7 +98,7 @@
       </div>
     </section>
     <section id="about" aria-labelledby="about-title">
-      <div class="section-title"><h2 id="about-title">关于磁带雨</h2><a href="#top" class="inline-link">回到顶部</a></div>
+      <div class="section-title"><h2 id="about-title"><span class="folio" aria-hidden="true">04</span>关于磁带雨</h2><a href="#top" class="inline-link">回到顶部</a></div>
       <div class="about-grid">
         <div class="profile-copy">
           <p>我在 UCG 做游戏内容。<br>从采访提纲到评测文案，<br>从现场拍摄到配音与直播。</p>
@@ -91,8 +109,10 @@
     </section>
   </main>
   <footer><div class="shell"><a class="brand" href="#top"><i class="cassette-mark" aria-hidden="true"></i>磁带雨<span lang="en">TAPE RAIN</span></a><span class="date-range">2025.09 — 2026.10</span></div></footer>
+  <div id="cover-preview" aria-hidden="true" hidden></div>
   <dialog id="detail" aria-labelledby="detail-title">
-    <div class="dialog-head"><span>作品详情</span><button id="close" aria-label="关闭作品详情" autofocus>关闭 <span aria-hidden="true">×</span></button></div>
+    <div class="dialog-head"><span>作品详情</span><button type="button" id="show-cover" aria-controls="detail-cover" aria-expanded="false" hidden>查看封面</button><button id="close" aria-label="关闭作品详情" autofocus>关闭 <span aria-hidden="true">×</span></button></div>
+    <div id="detail-cover" hidden></div>
     <div id="detail-content"></div>
   </dialog>
 </body>

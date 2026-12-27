@@ -328,6 +328,37 @@ function featureCard(item) {
 
 $('#features').innerHTML = selected.map(featureCard).join('');
 
+// These series share a release, interview or production. All other records stand alone.
+const projectSeries = [
+  ['刺客信条：黑旗 记忆重置', [
+    [46, '线上预览'], [50, '线下活动'], [54, '线下试玩报告'], [55, '制作人采访'], [65, '游戏直播'], [66, '正式评测']
+  ]],
+  ['红色沙漠', [[20, '十大期待游戏'], [37, '8.0｜我通关了，但我好像只玩了三分之一？'], [38, '游戏直播']]],
+  ['消逝的光芒：困兽', [[1, '评测 · PC 端优化'], [3, 'No.4 上手指南'], [4, 'No.5 彩蛋与隐藏内容']]],
+  ['Jonathan Blow × Arc Games 联合专访', [[68, '采访策划案'], [72, '采访提纲'], [79, '采访视频']]],
+  ['GameHalo', [[93, '运营与内容征集'], [94, '网站校对'], [96, '每周神评论与评分引导']]],
+  ['影之刃零', [[100, '游戏评测'], [101, '海信电视上手指南']]],
+  ['战争机器：事变日', [[90, '战役模式评测'], [91, '战役模式评测']]],
+  ['11 bit studios 采访', [[69, '《冰汽时代 2》游戏总监专访'], [70, '《多重人生》游戏总监专访']]],
+  ['光环：战役进化', [[60, '试玩报告'], [76, '游戏直播']]],
+  ['沙罗周期', [[48, '评测图文'], [49, '游戏直播']]],
+  ['PUBG 玩法报道', [[41, '爆料图文'], [42, '短视频与动态视频']]],
+  ['PUBG 九周年采访', [[34, '采访提纲'], [39, '采访图文']]],
+  ['完蛋，我被 AI 游戏包围了？', [[29, 'AI 文化选题'], [33, '专题视频']]]
+];
+const workById = new Map(works.map(work => [work.id, work]));
+const projects = projectSeries.map(([title, stages]) => {
+  const records = stages.map(([id, stage]) => {
+    const work = workById.get(id);
+    if (!work || work.project) throw new Error('Invalid project membership ' + id);
+    work.project = title;
+    work.stage = stage;
+    work.searchText += ' ' + (title + ' ' + stage).normalize('NFKC').toLowerCase();
+    return work;
+  });
+  return {title, records};
+});
+
 const catalog = $('#catalog');
 const filters = $('#catalog form');
 const search = $('#search');
@@ -337,17 +368,24 @@ const platformSelect = $('#platform');
 const commercialSelect = $('#commercial');
 const expandAll = $('#expand-all');
 const entries = $('#entries');
+const switchLinks = [...document.querySelectorAll('.index-switch a')];
+const facetToggle = $('#facet-toggle');
+const statsToggle = $('#toggle-stats');
+let byProject = location.hash === '#projects';
 const typeCounts = contentTypes.map(type => ({
   type,
   count: works.filter(work => work.types.includes(type)).length
 }));
 const maxCount = Math.max(...typeCounts.map(item => item.count), 1);
-$('#contents-list').innerHTML = typeCounts.map(({type, count}) => `
+$('#contents-list').innerHTML = typeCounts.map(({type, count}, row) => `
   <li>
-    <a href="#catalog" data-contents-type="${type}">
+    <a href="#catalog" data-contents-type="${type}" aria-label="浏览${type}，${count} 项">
       <span>${type}</span>
-      <span class="meter" aria-hidden="true" style="--ticks:${maxCount};--fill:${100 * count / maxCount}%"></span>
+      <span class="meter" aria-hidden="true" style="--ticks:${maxCount}">
+        ${Array.from({length:maxCount}, (_, i) => i < count ? `<i class="filled" style="--step:${i + row * 5}"></i>` : '<i></i>').join('')}
+      </span>
       <span class="contents-count">${count}</span>
+      <span class="meter-arrow" aria-hidden="true">↘</span>
     </a>
   </li>`).join('');
 
@@ -370,37 +408,76 @@ function hasBiliData(work) {
 }
 
 
-function entryMarkup(work, platform, type) {
+const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const entryArrow = '<svg class="entry-action" width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.55" aria-hidden="true"><path d="M3 15 15 3M3 3h12v12"/></svg>';
+
+function entryMarkup(work, platform, type, inSeries = false) {
   const stats = platform === 'short' ? shortSideStats(work) :
     work.types.includes('直播') ? liveStats(work) : shortStats(work, type, platform);
   const date = work.period + '-' + String(work.day).padStart(2, '0');
-  return `<button class="entry" data-id="${work.id}" aria-haspopup="dialog">
-    <time datetime="${date}">${date.slice(5).replace('-', '/')}</time>
+  const title = inSeries ? work.stage : work.title;
+  const credit = work.types.join('') === work.credit || title === work.credit ? '' : work.credit.replaceAll('/', ' · ');
+  const hasCover = Boolean(coverFor(work));
+  return `<button type="button" class="entry" data-id="${work.id}" aria-haspopup="dialog"${hasCover ? ' data-cover' : ''}>
+    <time datetime="${date}" aria-label="${date}">${byProject ? date.replaceAll('-', '.') : date.slice(-2)}</time>
     <span class="entry-copy">
-      <span class="entry-title">${esc(work.title)}${work.commercial ? '<span class="badge">商单</span>' : ''}</span>
-      ${work.types.join('') === work.credit ? '' : `<span class="entry-credit">${esc(work.credit.replaceAll('/', ' · '))}</span>`}
+      <span class="entry-title">${esc(title)}${work.commercial ? '<span class="badge">商单</span>' : ''}</span>
+      ${credit ? `<span class="entry-credit">${esc(credit)}</span>` : ''}
     </span>
     <span class="entry-data">
       <span class="category">${esc(work.types.join(' · '))}</span>
       <span class="entry-stats">${esc(stats || '')}</span>
     </span>
-    <span class="entry-action" aria-hidden="true">详情</span>
+    ${entryArrow}
   </button>`;
 }
 
+function groupMarkup(group, open, platform, type) {
+  const {records, period, title, single} = group;
+  let heading;
+  if (period) {
+    const [year, month] = period.split('-');
+    heading = `<span class="month-date" aria-label="${periodLabel(period)}">${year}<i>/</i>${month}</span>
+      <span class="month-en" lang="en" aria-hidden="true">${monthNames[Number(month)-1]}</span>`;
+  } else {
+    const first = records[0].period.replace('-', '.');
+    const last = records.at(-1).period.replace('-', '.');
+    const range = first === last ? first : first + ' — ' + last;
+    heading = `<span class="project-title">${esc(title)}</span>${single ? '' : `<span class="project-period">${range}</span>`}`;
+  }
+  return `<details class="archive-group ${period ? 'archive-month' : single ? 'archive-singles' : 'archive-project'}" ${open ? 'open' : ''}>
+    <summary class="month-heading">
+      ${heading}<small>${records.length} 项</small><i class="toggle-mark" aria-hidden="true"></i>
+    </summary>
+    ${records.map(work => entryMarkup(work,platform,type,Boolean(title && !single))).join('')}
+  </details>`;
+}
+
 function updateExpansion() {
-  const allOpen = !entries.querySelector('.archive-month:not([open])');
+  const allOpen = !entries.querySelector('.archive-group:not([open])');
   expandAll.textContent = allOpen ? '全部收起' : '全部展开';
   expandAll.setAttribute('aria-expanded', String(allOpen));
 }
 
+function projectGroups(matches) {
+  const visible = new Set(matches);
+  const groups = projects.map(({title,records}) => ({
+    title, records:records.filter(work => visible.has(work))
+  })).filter(group => group.records.length);
+  const singles = matches.filter(work => !work.project).reverse();
+  if (singles.length) groups.push({title:'单项作品', single:true, records:singles});
+  return groups;
+}
+
 function render() {
+  hideCover();
   const terms = search.value.normalize('NFKC').toLowerCase().trim().split(/\s+/).filter(Boolean);
   const type = filters.elements.category.value;
   const month = monthSelect.value;
   const platform = platformSelect.value;
   const commercial = commercialSelect.value;
-  const filtering = Boolean(month || terms.length || type || platform || commercial);
+  const facetCount = [month,platform,commercial].filter(Boolean).length;
+  const filtering = Boolean(facetCount || terms.length || type);
   const candidates = works.filter(work => {
     if (month && work.period !== month) return false;
     if (!terms.every(term => work.searchText.includes(term))) return false;
@@ -413,21 +490,24 @@ function render() {
     input.closest('label').querySelector('small').textContent = count;
   }
   const matches = type ? candidates.filter(work => work.types.includes(type)) : candidates;
-  $('#result-count').textContent = filtering ? `找到 ${matches.length} 项` : `共 ${works.length} 项`;
-  $('#reset').disabled = !filtering;
-  const groups = monthOrder.map(period => ({
-    period, records: matches.filter(work => work.period === period)
+  const groups = byProject ? projectGroups(matches) : monthOrder.map(period => ({
+    period, records:matches.filter(work => work.period === period)
   })).filter(group => group.records.length);
+  const projectCount = groups.reduce((count, group) => count + (group.single ? group.records.length : 1), 0);
+  const count = byProject ? `${projectCount} 个项目 · ${matches.length} 条` : `${filtering ? '找到' : '共'} ${matches.length} 项`;
+  $('#result-count').textContent = count;
+  $('#facet-count').textContent = facetCount || '';
+  $('#reset').disabled = !filtering;
   expandAll.hidden = groups.length < 2;
-  entries.innerHTML = groups.map(({period, records}, index) => `
-    <details class="archive-month" ${filtering || index === 0 ? 'open' : ''}>
-      <summary class="month-heading">
-        <span>${periodLabel(period)}</span><small>${records.length} 项</small><i class="toggle-mark" aria-hidden="true"></i>
-      </summary>
-      ${records.map(work => entryMarkup(work, platform, type)).join('')}
-    </details>`).join('') || `
-      <div class="empty"><h3>没有匹配的记录</h3><p>试试更短的关键词，或清除筛选条件。</p>
-      <button type="button" class="inline-link" id="empty-reset">查看全部记录</button></div>`;
+  statsToggle.hidden = !matches.length;
+  entries.classList.toggle('by-project', byProject);
+  for (const link of switchLinks) {
+    if ((link.hash === '#projects') === byProject) link.setAttribute('aria-current','true');
+    else link.removeAttribute('aria-current');
+  }
+  entries.innerHTML = groups.map((group,index) => groupMarkup(group,filtering || index === 0,platform,type)).join('') || `
+    <div class="empty"><h3>没有匹配的记录</h3><p>试试更短的关键词，或清除筛选条件。</p>
+    <button type="button" class="inline-link" id="empty-reset">查看全部记录</button></div>`;
   updateExpansion();
 }
 
@@ -447,6 +527,90 @@ function keepResultsVisible() {
   }
 }
 
+const floatingCover = $('#cover-preview');
+const pointerPreview = window.matchMedia('(hover:hover) and (pointer:fine) and (min-width:761px)');
+let previewTarget = null;
+let previewTimer = 0;
+const loadedCovers = new Map();
+
+function coverFor(work, type = filters.elements.category.value) {
+  const article = type === '图文' &&
+    work.links.map(url => workMetadata[url]).find(source => source?.kind === 'article' && source.cover);
+  const source = article || sourceFor(work);
+  return source?.localCover || source?.cover || '';
+}
+
+function hideCover() {
+  clearTimeout(previewTimer);
+  previewTarget = null;
+  floatingCover.hidden = true;
+  floatingCover.replaceChildren();
+}
+
+function loadCover(url) {
+  if (!loadedCovers.has(url)) {
+    const request = new Promise(resolve => {
+      const img = new Image();
+      img.alt = '';
+      img.referrerPolicy = 'no-referrer';
+      img.decoding = 'async';
+      img.onload = () => resolve(img);
+      img.onerror = () => { loadedCovers.delete(url); resolve(null); };
+      img.src = url;
+    });
+    loadedCovers.set(url, request);
+  }
+  return loadedCovers.get(url);
+}
+
+function previewEntry(button) {
+  if (button === previewTarget) return;
+  hideCover();
+  if (!pointerPreview.matches || !button?.hasAttribute('data-cover')) return;
+  const url = coverFor(workById.get(Number(button.dataset.id)));
+  if (!url) return;
+  previewTarget = button;
+  previewTimer = setTimeout(async () => {
+    const img = await loadCover(url);
+    if (!img || previewTarget !== button || !button.isConnected || $('#detail').open) return;
+    const row = button.getBoundingClientRect();
+    const above = row.top - filters.getBoundingClientRect().bottom - 20;
+    const below = innerHeight - row.bottom - 20;
+    const ratio = img.naturalWidth / img.naturalHeight;
+    const width = Math.floor(Math.min(380, innerWidth * .29, Math.max(above,below) * ratio));
+    if (width < 168) return;
+    const height = Math.ceil(width / ratio);
+    floatingCover.style.width = width + 'px';
+    floatingCover.style.left = Math.floor(row.right - width - 34) + 'px';
+    floatingCover.style.top = Math.floor(below >= height ? row.bottom + 10 : row.top - height - 10) + 'px';
+    floatingCover.replaceChildren(img);
+    floatingCover.hidden = false;
+  }, 105);
+}
+entries.addEventListener('pointerover', event => {
+  if (event.pointerType !== 'touch') previewEntry(event.target.closest('.entry'));
+});
+entries.addEventListener('pointerleave', hideCover);
+entries.addEventListener('focusin', event => {
+  if (event.target.matches('.entry:focus-visible')) previewEntry(event.target);
+});
+entries.addEventListener('focusout', hideCover);
+window.addEventListener('scroll', hideCover, {passive:true});
+window.addEventListener('resize', hideCover);
+window.addEventListener('blur', hideCover);
+document.addEventListener('keydown', event => { if (event.key === 'Escape') hideCover(); });
+
+function showFacets(show) {
+  facetToggle.setAttribute('aria-expanded', String(show));
+  filters.classList.toggle('show-facets', show);
+}
+facetToggle.addEventListener('click', () => showFacets(!filters.classList.contains('show-facets')));
+statsToggle.addEventListener('click', () => {
+  const hidden = entries.classList.toggle('no-stats');
+  statsToggle.textContent = hidden ? '显示数据' : '隐藏数据';
+  keepResultsVisible();
+});
+
 filters.addEventListener('submit', event => {
   event.preventDefault();
   search.blur();
@@ -455,7 +619,9 @@ filters.addEventListener('submit', event => {
 filters.addEventListener('reset', event => {
   event.preventDefault();
   resetFilters();
+  showFacets(false);
   keepResultsVisible();
+  typeGroup.querySelector(':checked').focus({preventScroll:true});
 });
 filters.addEventListener('input', () => {
   render();
@@ -463,26 +629,40 @@ filters.addEventListener('input', () => {
 });
 entries.addEventListener('toggle', updateExpansion, true);
 expandAll.addEventListener('click', () => {
-  const open = Boolean(entries.querySelector('.archive-month:not([open])'));
-  entries.querySelectorAll('.archive-month').forEach(group => { group.open = open; });
+  const open = Boolean(entries.querySelector('.archive-group:not([open])'));
+  entries.querySelectorAll('.archive-group').forEach(group => { group.open = open; });
   keepResultsVisible();
   updateExpansion();
 });
 function openCatalog(control) {
-  if (location.hash !== '#catalog') history.pushState(null, '', '#catalog');
-  control.focus({preventScroll:true});
+  const hash = byProject ? '#projects' : '#catalog';
+  if (location.hash !== hash) history.pushState(null, '', hash);
+  control?.focus({preventScroll:true});
   catalog.scrollIntoView();
 }
 document.addEventListener('click', event => {
-  const link = event.target.closest('a[href="#catalog"]');
+  const link = event.target.closest('a[href="#catalog"], a[href="#projects"]');
   if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   if (link.matches('.search-jump')) {
     openCatalog(search);
+  } else if (link.closest('.index-switch')) {
+    if (byProject !== (link.hash === '#projects')) {
+      byProject = !byProject;
+      render();
+    }
+    openCatalog(link);
   } else {
+    byProject = false;
+    showFacets(false);
     resetFilters(link.dataset.contentsType);
     openCatalog(typeGroup.querySelector(':checked'));
   }
+});
+window.addEventListener('hashchange', () => {
+  if (!['#catalog','#projects'].includes(location.hash)) return;
+  const next = location.hash === '#projects';
+  if (next !== byProject) { byProject = next; render(); }
 });
 document.addEventListener('keydown', event => {
   if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
@@ -493,12 +673,12 @@ document.addEventListener('keydown', event => {
 render();
 
 const dialog = $('#detail');
-const topics = ['黑旗', 'PUBG', '消光困兽', '红色沙漠', '11bit', 'ARC GAMES'];
 function detail(id, fromCatalog) {
-  const work = works.find(item => item.id === Number(id));
+  const work = workById.get(Number(id));
   if (!work) return;
-  const topic = topics.find(name => work.title.includes(name));
-  const related = topic ? works.filter(item => item.id !== work.id && item.title.includes(topic)) : [];
+  hideCover();
+  const topic = work.project;
+  const related = topic ? works.filter(item => item.id !== work.id && item.project === topic) : [];
   const live = work.types.includes('直播');
   const featured = selected.find(item => item.id === work.id);
   const platform = fromCatalog ? platformSelect.value : '';
@@ -527,12 +707,35 @@ function detail(id, fromCatalog) {
     ${links.length ? '<div class="work-links">' + links.join('') + '</div>' : '<p class="note">' + note + '</p>'}
     ${panels ? '<div class="detail-sources">' + panels + '</div>' : ''}
     ${related.length ? `<div class="related">
-      <h3>同一专题 · ${esc(topic)}</h3>
+      <h3>同一项目 · ${esc(topic)}</h3>
       ${related.map(item => `<button data-id="${item.id}"><time>${item.date}</time><span>${esc(item.title)}</span></button>`).join('')}
     </div>` : ''}
     ${work.title.includes('等待甲方') ? '<p class="note">修改状态沿用原始记录。</p>' : ''}`;
   const firstSource = dialog.querySelector('.source-data');
   if (firstSource) firstSource.open = true;
+  const coverButton = $('#show-cover');
+  const coverHolder = $('#detail-cover');
+  coverHolder.hidden = true;
+  coverHolder.replaceChildren();
+  const coverUrl = coverFor(work, fromCatalog ? filters.elements.category.value : '');
+  coverButton.hidden = !coverUrl;
+  coverButton.textContent = '查看封面';
+  coverButton.setAttribute('aria-expanded','false');
+  coverButton.onclick = async () => {
+    if (coverHolder.hidden) {
+      const img = await loadCover(coverUrl);
+      if (!dialog.open || dialog.dataset.entry !== String(id)) return;
+      if (!img) { coverButton.textContent = '重试封面'; return; }
+      const image = img.cloneNode();
+      image.alt = work.title + '的封面';
+      coverHolder.replaceChildren(image);
+      dialog.scrollTop = 0;
+    }
+    coverHolder.hidden = !coverHolder.hidden;
+    coverButton.setAttribute('aria-expanded', String(!coverHolder.hidden));
+    coverButton.textContent = coverHolder.hidden ? '查看封面' : '收起封面';
+  };
+  dialog.dataset.entry = String(id);
   if (!dialog.open) dialog.showModal();
   $('#close').focus({preventScroll:true});
   dialog.scrollTop = 0;
@@ -543,6 +746,7 @@ document.addEventListener('click', event => {
   if (target) detail(target.dataset.id, entries.contains(target));
   if (event.target.id === 'empty-reset') {
     resetFilters();
+    showFacets(false);
     catalog.scrollIntoView();
     search.focus({preventScroll:true});
   }
