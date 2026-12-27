@@ -283,7 +283,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .source-data { border-top: 1px solid var(--line); }
 .source-data > summary { min-height: 54px; padding-block: 10px; display: flex; align-items: center; gap: 14px; font-weight: 650; }
 .source-preview { margin-left: auto; color: var(--muted); font-size: .875rem; font-weight: 450; font-variant-numeric: tabular-nums; }
-.source-data[open] .source-preview { visibility: hidden; }
+.source-data[open]:has(.metric-grid) .source-preview { visibility: hidden; }
 .source-data .toggle-mark { width: 13px; height: 13px; }
 .source-body { padding-bottom: 20px; }
 .source-body h4 { font-size: 1rem; margin-bottom: 8px; font-weight: 550; }

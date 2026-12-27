@@ -78,12 +78,24 @@ function videoSheetPanel(work) {
   }).join('');
 }
 
-function shortStats(work, type) {
-  const kind = {'视频':'video', '图文':'article'}[type];
+function articleFirst(work, type) {
+  return type === '图文' || (work.types.includes('图文') && !work.types.includes('视频'));
+}
+
+function shortStats(work, type, platform) {
+  const kind = articleFirst(work, type) ? 'article' : type === '视频' ? 'video' : '';
   const source = kind ? work.links.map(url => workMetadata[url]).find(item => item?.status === 'ok' && item.kind === kind) : sourceFor(work);
+  const rows = articlesFor(work);
+  if (kind === 'article' && rows.length) {
+    if (platform !== 'bilibili') return number(articleReads(rows)) + ' 跨平台阅读';
+    if (source?.stats?.view == null) {
+      const reads = rows.flatMap(row => row.platforms).filter(p => p.name === 'B站' && p.read != null);
+      if (reads.length) return number(reads.reduce((sum, p) => sum + p.read, 0)) + ' B站阅读';
+    }
+  }
   if (source) {
     const {view, like} = source.stats || {};
-    return [view != null ? number(view) + (source.kind === 'video' ? ' 播放' : ' 阅读') : source.readLabel,
+    return [view != null ? number(view) + (source.kind === 'video' ? ' B站播放' : ' B站阅读') : source.readLabel,
       like != null ? number(like) + ' 赞' : null].filter(Boolean).join(' · ');
   }
   if (kind !== 'article') {
@@ -91,8 +103,7 @@ function shortStats(work, type) {
     if (plays != null) return number(plays) + ' B站播放';
     if (type === '视频') return shortVideosFor(work).length ? shortSideStats(work) : '';
   }
-  const rows = articlesFor(work);
-  return rows.length ? number(articleReads(rows)) + ' 阅读' : '';
+  return rows.length ? number(articleReads(rows)) + ' 跨平台阅读' : '';
 }
 function statMarkup(source) {
   const labels = {view:source.kind === 'video' ? '播放' : '阅读', like:'点赞', coin:'投币', favorite:'收藏', reply:'评论', danmaku:'弹幕', share:'分享'};
@@ -361,7 +372,7 @@ function hasBiliData(work) {
 
 function entryMarkup(work, platform, type) {
   const stats = platform === 'short' ? shortSideStats(work) :
-    work.types.includes('直播') ? liveStats(work) : shortStats(work, type);
+    work.types.includes('直播') ? liveStats(work) : shortStats(work, type, platform);
   const date = work.period + '-' + String(work.day).padStart(2, '0');
   return `<button class="entry" data-id="${work.id}" aria-haspopup="dialog">
     <time datetime="${date}">${date.slice(5).replace('-', '/')}</time>
@@ -491,12 +502,13 @@ function detail(id, fromCatalog) {
   const live = work.types.includes('直播');
   const featured = selected.find(item => item.id === work.id);
   const platform = fromCatalog ? platformSelect.value : '';
-  const preferArticle = fromCatalog && filters.elements.category.value === '图文';
+  const preferArticle = articleFirst(work, fromCatalog ? filters.elements.category.value : '');
+  const hasBiliReads = work.links.some(url => workMetadata[url]?.kind === 'article' && workMetadata[url].stats?.view != null);
   const primary = live ? livePanel(work) : metadataPanel(work, preferArticle) + videoSheetPanel(work);
   const short = shortVideosFor(work).length ? shortVideoPanel(work) : douyinPanel(work);
   const article = articlePanel(work);
   const panels = platform === 'short' ? short + primary + article
-    : preferArticle && platform !== 'bilibili' ? article + primary + short
+    : preferArticle && (platform !== 'bilibili' || !hasBiliReads) ? article + primary + short
     : primary + short + article;
   const links = work.links.map(url => {
     const action = url.includes('/opus/') ? '阅读图文' : live ? '观看直播回放' : '观看视频';
